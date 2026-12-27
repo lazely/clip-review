@@ -41,7 +41,8 @@ async function go() {
     const res = await fetch("address.json?t=" + Date.now(), { cache: "no-store" });
     const url = await open(await res.json(), secret);
     if (!/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(url)) return stop("링크가 잘렸습니다. 받으신 링크 전체를 다시 열어 주세요.");
-    await fetch(url, { mode: "no-cors", cache: "no-store" });  // 서버가 꺼져 있으면 여기서 실패한다
+    const ping = await fetch(url + "/ping", { cache: "no-store" });  // 서버나 터널이 꺼져 있으면 여기서 걸린다
+    if (!ping.ok) throw new Error("down");
     location.replace(url);
   } catch (e) {
     stop("지금은 연결되지 않습니다. 몇 분 뒤 다시 눌러 주세요.");
