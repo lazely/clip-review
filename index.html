@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<title>연결 중</title>
+<style>
+body { margin: 0; height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; background: #121214; color: #f2f2f3;
+  font: 16px/1.5 -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; text-align: center; }
+button { font: inherit; font-weight: 600; border: 0; border-radius: 12px; min-height: 46px; padding: 0 20px; }
+</style>
+</head>
+<body>
+<p id="msg" role="status">연결하고 있습니다.</p>
+<button id="retry" hidden>다시 연결</button>
+<script>
+"use strict";
+const bytes = (hex) => Uint8Array.from(hex.match(/../g), (h) => parseInt(h, 16));
+
+function stop(msg) {
+  document.getElementById("msg").textContent = msg;
+  document.getElementById("retry").hidden = false;
+}
+
+async function open(sealed, secret) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const nonce = bytes(sealed.nonce), data = bytes(sealed.address);
+  for (let i = 0; i * 32 < data.length; i++) {
+    const pad = new Uint8Array(await crypto.subtle.sign("HMAC", key, Uint8Array.of(...nonce, i)));
+    for (let j = 0; j < 32 && i * 32 + j < data.length; j++) data[i * 32 + j] ^= pad[j];
+  }
+  return new TextDecoder().decode(data);
+}
+
+async function go() {
+  const secret = location.hash.slice(1);
+  if (!secret) return stop("링크가 잘렸습니다. 받으신 링크 전체를 다시 열어 주세요.");
+  try {
+    const res = await fetch("address.json?t=" + Date.now(), { cache: "no-store" });
+    const url = await open(await res.json(), secret);
+    if (!/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(url)) return stop("링크가 잘렸습니다. 받으신 링크 전체를 다시 열어 주세요.");
+    await fetch(url, { mode: "no-cors", cache: "no-store" });  // 서버가 꺼져 있으면 여기서 실패한다
+    location.replace(url);
+  } catch (e) {
+    stop("지금은 연결되지 않습니다. 몇 분 뒤 다시 눌러 주세요.");
+  }
+}
+document.getElementById("retry").onclick = () => location.reload();
+go();
+</script>
+</body>
+</html>
